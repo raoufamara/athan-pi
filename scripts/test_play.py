@@ -1,9 +1,13 @@
 """Trigger a single prayer manually — handy for testing volume/audio without waiting."""
 
 import argparse
+import sys
 from pathlib import Path
 
-from athan_pi import Config, play_prayer, start_http_server, PRAYER_NAMES
+# Make the project root importable regardless of where this script is run from.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from athan_pi import Config, play_prayer, start_http_server, PRAYER_NAMES  # noqa: E402
 
 
 def main() -> None:
