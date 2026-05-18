@@ -1,0 +1,51 @@
+# Location and timezone
+location:
+  latitude: 45.5019      # Montreal
+  longitude: -73.5674
+  timezone: America/Toronto
+
+# Prayer time calculation method.
+# Options: ISNA, MWL, Egypt, Makkah, Karachi, Tehran, Jafari
+calculation_method: ISNA
+
+# Asr juristic method: Standard (Shafi'i, Maliki, Hanbali) or Hanafi
+asr_method: Standard
+
+# Speaker
+speaker:
+  # Friendly name as shown in the Google Home app (e.g. "Living Room speaker").
+  # Leave null to auto-pick the first Cast device found on the LAN.
+  name: null
+  # Default volume if a prayer doesn't override it (0.0 - 1.0)
+  default_volume: 0.6
+
+# Local HTTP server that serves audio files to the Cast device
+http:
+  host: 0.0.0.0
+  port: 8000
+
+# Per-prayer settings. Set audio/volume to null to use defaults.
+prayers:
+  fajr:
+    enabled: true
+    audio: audio/athan_fajr.mp3   # Fajr traditionally uses a different athan
+    volume: 0.4                    # softer in the early morning
+  dhuhr:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+  asr:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+  maghrib:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+  isha:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+
+# Logging level: DEBUG, INFO, WARNING, ERROR
+log_level: INFO

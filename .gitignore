@@ -1,0 +1,25 @@
+# Local config (contains coordinates, speaker name)
+config.yaml
+
+# Audio files (large, license-dependent)
+audio/*.mp3
+audio/*.m4a
+audio/*.ogg
+audio/*.wav
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp

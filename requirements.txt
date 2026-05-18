@@ -1,0 +1,5 @@
+praytimes>=0.0.1
+APScheduler>=3.10
+pychromecast>=14.0
+PyYAML>=6.0
+pytz>=2024.1
