@@ -3,3 +3,4 @@ APScheduler>=3.10
 pychromecast>=14.0
 PyYAML>=6.0
 pytz>=2024.1
+flask>=3.0

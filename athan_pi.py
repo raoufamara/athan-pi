@@ -11,6 +11,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
+import web_ui
+
 import pychromecast
 import pytz
 import yaml
@@ -44,6 +46,7 @@ class Config:
     default_volume: float
     http_host: str
     http_port: int
+    web_port: int
     prayers: dict[str, PrayerCfg]
     log_level: str
 
@@ -69,6 +72,7 @@ class Config:
             default_volume=raw["speaker"].get("default_volume", 0.5),
             http_host=raw["http"]["host"],
             http_port=raw["http"]["port"],
+            web_port=raw["http"].get("web_port", 8080),
             prayers=prayers,
             log_level=raw.get("log_level", "INFO"),
         )
@@ -220,6 +224,9 @@ def main() -> None:
     )
 
     start_http_server(cfg.http_host, cfg.http_port, project_root)
+
+    web_ui.init(cfg, project_root / "config.yaml", compute_prayer_times)
+    web_ui.start(cfg.http_host, cfg.web_port)
 
     tz = pytz.timezone(cfg.timezone)
     scheduler = BlockingScheduler(timezone=tz)
