@@ -1,0 +1,35 @@
+location:
+  latitude: 45.5017
+  longitude: -73.5673
+  timezone: America/Toronto
+calculation_method: ISNA
+asr_method: Standard
+speaker:
+  name: Bedroom🧸 speaker
+  default_volume: 0.52
+http:
+  host: 0.0.0.0
+  port: 8000
+  web_port: 8080
+prayers:
+  fajr:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: 0.3
+  dhuhr:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+  asr:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+  maghrib:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+  isha:
+    enabled: true
+    audio: audio/athan.mp3
+    volume: null
+log_level: INFO

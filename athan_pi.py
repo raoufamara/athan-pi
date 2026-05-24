@@ -85,6 +85,12 @@ class Config:
 def compute_prayer_times(cfg: Config, day: date) -> dict[str, datetime]:
     """Return a dict of prayer name -> tz-aware datetime for the given day."""
     pt = PrayTimes(cfg.calc_method)
+    # Workaround: PrayTimes.__init__ has a variable-shadowing bug that
+    # always leaves calcMethod set to the last entry in self.methods (Jafari).
+    # Re-apply the requested method's params explicitly.
+    if cfg.calc_method in pt.methods:
+      pt.adjust(pt.methods[cfg.calc_method]["params"])
+      pt.calcMethod = cfg.calc_method
     pt.adjust({"asr": cfg.asr_method})
     tz = pytz.timezone(cfg.timezone)
     offset = tz.utcoffset(datetime.combine(day, datetime.min.time())).total_seconds() / 3600
