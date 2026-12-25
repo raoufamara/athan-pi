@@ -1,0 +1,34 @@
+# Athan player as a container. Start: docker compose up -d
+# After changing the code or config.yaml by hand: docker restart athan-pi
+name: athan-pi
+
+services:
+  athan-pi:
+    build: .
+    image: athan-pi:1.0.0
+    container_name: athan-pi
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    # Host network: finding the speaker (mDNS) and this Pi's own address need it. Ports 8000 and 8081.
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: America/Toronto
+    # Port 8000 serves everything in /app to the home network, so only what's needed goes in.
+    volumes:
+      - {type: bind, source: ./athan_pi.py, target: /app/athan_pi.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ./web_ui.py, target: /app/web_ui.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ./audio, target: /app/audio, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ./config.yaml, target: /app/config.yaml, bind: {create_host_path: false}}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; [socket.create_connection(('127.0.0.1', p), 5).close() for p in (8000, 8081)]"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}
