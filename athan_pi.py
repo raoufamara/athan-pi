@@ -93,7 +93,8 @@ def compute_prayer_times(cfg: Config, day: date) -> dict[str, datetime]:
       pt.calcMethod = cfg.calc_method
     pt.adjust({"asr": cfg.asr_method})
     tz = pytz.timezone(cfg.timezone)
-    offset = tz.utcoffset(datetime.combine(day, datetime.min.time())).total_seconds() / 3600
+    # Use the offset at noon: the clocks change at 02:00, so the midnight offset is an hour off that day.
+    offset = tz.utcoffset(datetime.combine(day, datetime.min.time()).replace(hour=12)).total_seconds() / 3600
 
     times = pt.getTimes(day, (cfg.latitude, cfg.longitude), offset)
     result = {}
@@ -120,6 +121,8 @@ def start_http_server(host: str, port: int, root: Path) -> None:
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=str(root), **kw)
 
+    # Without this, a restart within a minute of a download fails: port still busy.
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
     server = socketserver.ThreadingTCPServer((host, port), Handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="http", daemon=True).start()
@@ -141,50 +144,104 @@ def get_local_ip() -> str:
         s.close()
 
 
+_MIME_BY_EXT = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+}
+
+
+def _guess_mime(url: str) -> str:
+    from urllib.parse import urlsplit
+    path = urlsplit(url).path
+    ext = Path(path).suffix.lower()
+    return _MIME_BY_EXT.get(ext, "audio/mpeg")
+
+
+_cast_lock = threading.Lock()
+
+
+def is_casting() -> bool:
+    """True while a cast_audio() call is in flight (used to reject overlapping triggers)."""
+    return _cast_lock.locked()
+
+
 def cast_audio(speaker_name: Optional[str], url: str, volume: float) -> None:
     """Discover the speaker and cast `url` to it."""
-    log.info("Discovering Cast devices (target=%s)…", speaker_name or "<any>")
-    chromecasts, browser = pychromecast.get_chromecasts(timeout=10)
-    try:
-        if speaker_name:
-            cc = next((c for c in chromecasts if c.name == speaker_name), None)
-            if cc is None:
-                log.error("Speaker %r not found. Available: %s",
-                          speaker_name, [c.name for c in chromecasts])
-                return
-        else:
-            if not chromecasts:
-                log.error("No Cast devices found on the network.")
-                return
-            cc = chromecasts[0]
+    import time
 
-        cc.wait()
-        cc.set_volume(max(0.0, min(1.0, volume)))
-        mc = cc.media_controller
-        mc.play_media(url, "audio/mpeg")
-        mc.block_until_active()
-        log.info("Casting %s to %s at volume %.2f", url, cc.name, volume)
+    if not _cast_lock.acquire(blocking=False):
+        log.warning("A cast is already in progress; skipping this request "
+                    "to avoid overlapping playback.")
+        return
+
+    try:
+        log.info("Discovering Cast devices (target=%s)…", speaker_name or "<any>")
+        if speaker_name:
+            # Connect only to the named device — avoids dialing every Cast
+            # device on the LAN (which is slow if some don't respond, e.g. TVs).
+            chromecasts, browser = pychromecast.get_listed_chromecasts(
+                friendly_names=[speaker_name], discovery_timeout=8
+            )
+        else:
+            chromecasts, browser = pychromecast.get_chromecasts(timeout=8)
+
+        cc = None
+        try:
+            if speaker_name:
+                cc = next((c for c in chromecasts if c.name == speaker_name), None)
+                if cc is None:
+                    log.error("Speaker %r not found on the network (discovery timed out).",
+                              speaker_name)
+                    return
+            else:
+                if not chromecasts:
+                    log.error("No Cast devices found on the network.")
+                    return
+                cc = chromecasts[0]
+
+            cc.wait()
+            # If a music app (Spotify, YouTube, etc.) is active it will block or
+            # reclaim playback. Quit it first so the Default Media Receiver can start.
+            if cc.app_id is not None:
+                log.info("Quitting active app %s on %s before casting", cc.app_id, cc.name)
+                cc.quit_app()
+                time.sleep(2)
+            cc.set_volume(max(0.0, min(1.0, volume)))
+            mc = cc.media_controller
+            mc.play_media(url, _guess_mime(url))
+            mc.block_until_active()
+            log.info("Casting %s to %s at volume %.2f", url, cc.name, volume)
+        finally:
+            if cc is not None:
+                cc.disconnect()
+            pychromecast.discovery.stop_discovery(browser)
     finally:
-        pychromecast.discovery.stop_discovery(browser)
+        _cast_lock.release()
 
 
 # --------------------------------------------------------------------------- #
 # Scheduling
 # --------------------------------------------------------------------------- #
 
-def play_prayer(cfg: Config, prayer: str, project_root: Path) -> None:
+def play_prayer(cfg: Config, prayer: str, project_root: Path, force: bool = False) -> None:
     pcfg = cfg.prayers[prayer]
-    if not pcfg.enabled:
+    if not pcfg.enabled and not force:
         log.info("Skipping %s (disabled)", prayer)
         return
 
-    audio_path = (project_root / pcfg.audio).resolve()
-    if not audio_path.exists():
-        log.error("Audio file missing for %s: %s", prayer, audio_path)
-        return
+    if pcfg.audio.startswith(("http://", "https://")):
+        url = pcfg.audio
+    else:
+        audio_path = (project_root / pcfg.audio).resolve()
+        if not audio_path.exists():
+            log.error("Audio file missing for %s: %s", prayer, audio_path)
+            return
+        rel = audio_path.relative_to(project_root)
+        url = f"http://{get_local_ip()}:{cfg.http_port}/{rel.as_posix()}"
 
-    rel = audio_path.relative_to(project_root)
-    url = f"http://{get_local_ip()}:{cfg.http_port}/{rel.as_posix()}"
     volume = pcfg.volume if pcfg.volume is not None else cfg.default_volume
 
     log.info("=== %s athan ===", prayer.upper())
@@ -207,6 +264,7 @@ def schedule_today(scheduler: BlockingScheduler, cfg: Config, project_root: Path
             args=[cfg, name, project_root],
             id=f"{name}-{when.date().isoformat()}",
             replace_existing=True,
+            misfire_grace_time=300,  # play up to 5 min late rather than skip
         )
         log.info("Scheduled %s at %s", name, when.strftime("%H:%M %Z"))
 
@@ -231,7 +289,7 @@ def main() -> None:
 
     start_http_server(cfg.http_host, cfg.http_port, project_root)
 
-    web_ui.init(cfg, project_root / "config.yaml", compute_prayer_times)
+    web_ui.init(cfg, project_root / "config.yaml", compute_prayer_times, play_prayer, project_root, is_casting)
     web_ui.start(cfg.http_host, cfg.web_port)
 
     tz = pytz.timezone(cfg.timezone)

@@ -22,7 +22,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
-    start_http_server(cfg.http_host, cfg.http_port, project_root)
+    try:
+        start_http_server(cfg.http_host, cfg.http_port, project_root)
+    except OSError:
+        pass  # service already running and serving audio on this port
     play_prayer(cfg, args.prayer, project_root)
 
     # Give the Cast device a moment to fetch the file
